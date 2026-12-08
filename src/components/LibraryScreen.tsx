@@ -387,6 +387,18 @@ export function LibraryScreen() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <Link
+              href="/downloader?tab=updates"
+              className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors ${
+                isSuperDark
+                  ? "bg-[#0a0a0c] border-zinc-800 hover:border-zinc-700"
+                  : isDark
+                  ? "bg-[#1c202a] border-zinc-700 hover:border-zinc-600"
+                  : "bg-white border-stone-300 hover:bg-stone-50"
+              }`}
+            >
+              Check Updates
+            </Link>
             <button
               type="button"
               disabled={importing}
