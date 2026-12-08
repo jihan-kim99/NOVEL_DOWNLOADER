@@ -8,6 +8,7 @@ import { registerBackButtonHandler } from "../lib/back-button";
 import { isNativeApp } from "../lib/capacitor-native";
 import type { MergedLibraryBook } from "../types/library";
 import { AppShell } from "./AppShell";
+import { CloudBookDownloadModal } from "./CloudBookDownloadModal";
 
 declare global {
   interface Window {
@@ -61,7 +62,12 @@ export function LibraryScreen() {
   const [bookToDelete, setBookToDelete] = useState<MergedLibraryBook | null>(
     null
   );
+  const [cloudDownloadTarget, setCloudDownloadTarget] = useState<{
+    book: MergedLibraryBook;
+    autoStart: boolean;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const importTargetBookIdRef = useRef<string | null>(null);
 
   const theme = readerSettings.theme;
   const isSuperDark = theme === "super-dark";
@@ -114,14 +120,24 @@ export function LibraryScreen() {
     }, 4000);
   };
 
+  const triggerEpubImport = (targetBookId?: string) => {
+    importTargetBookIdRef.current = targetBookId || null;
+    fileInputRef.current?.click();
+  };
+
   const handleImportEpub = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
+    const targetBookId = importTargetBookIdRef.current || undefined;
+    importTargetBookIdRef.current = null;
     if (!file) return;
 
     setImporting(true);
     try {
-      const meta = await importEpubFile(file);
+      const meta = await importEpubFile(
+        file,
+        targetBookId ? { targetBookId } : undefined
+      );
       showToast(`Imported "${meta.title}" (${meta.totalChapters} chapters).`);
     } catch (err) {
       showToast(
@@ -148,13 +164,11 @@ export function LibraryScreen() {
   const openBook = (book: MergedLibraryBook) => {
     if (book.hasLocalContent) {
       router.push(`/reader?id=${encodeURIComponent(book.id)}`);
-    } else if (book.sourceUrl) {
-      router.push(`/downloader?url=${encodeURIComponent(book.sourceUrl)}`);
     } else {
-      fileInputRef.current?.click();
-      showToast(
-        `Import "${book.title}" (.epub) on this device to continue from Chapter ${book.currentChapterIndex + 1}.`
-      );
+      setCloudDownloadTarget({
+        book,
+        autoStart: Boolean(book.sourceUrl),
+      });
     }
   };
 
@@ -328,7 +342,7 @@ export function LibraryScreen() {
                 )}
                 {!continueBook.hasLocalContent && (
                   <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-500">
-                    Cloud only — download on this device
+                    Cloud only — download from website to continue
                   </span>
                 )}
               </div>
@@ -375,9 +389,25 @@ export function LibraryScreen() {
                   {continueBook.hasLocalContent
                     ? "Continue Reading"
                     : continueBook.sourceUrl
-                    ? "Download to Device"
-                    : "Import EPUB to Continue"}
+                    ? "Download & Continue"
+                    : "Download from Website"}
                 </button>
+                {!continueBook.hasLocalContent && (
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => triggerEpubImport(continueBook.id)}
+                    className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 ${
+                      isSuperDark
+                        ? "bg-[#0a0a0c] border-zinc-800 hover:border-zinc-700"
+                        : isDark
+                        ? "bg-[#1c202a] border-zinc-700 hover:border-zinc-600"
+                        : "bg-white border-stone-300 hover:bg-stone-50"
+                    }`}
+                  >
+                    Import EPUB
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -411,7 +441,7 @@ export function LibraryScreen() {
             <button
               type="button"
               disabled={importing}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => triggerEpubImport()}
               className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 ${
                 isSuperDark
                   ? "bg-[#0a0a0c] border-zinc-800 hover:border-zinc-700"
@@ -550,7 +580,7 @@ export function LibraryScreen() {
               </Link>
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => triggerEpubImport()}
                 className={`px-5 py-2.5 rounded-xl border text-sm font-semibold transition-colors ${
                   isDark
                     ? "border-zinc-700 hover:bg-zinc-800"
@@ -683,11 +713,11 @@ export function LibraryScreen() {
                         ? "Continue"
                         : "Read"
                       : book.sourceUrl
-                      ? "Download to Device"
-                      : "Import EPUB"}
+                      ? "Download & Continue"
+                      : "Download from Site"}
                   </button>
 
-                  {book.hasLocalContent && (
+                  {book.hasLocalContent ? (
                     <button
                       type="button"
                       onClick={() => void handleExport(book)}
@@ -704,6 +734,27 @@ export function LibraryScreen() {
                           strokeLinejoin="round"
                           strokeWidth={2}
                           d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                        />
+                      </svg>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={importing}
+                      onClick={() => triggerEpubImport(book.id)}
+                      title="Import local .epub file instead"
+                      className={`p-1.5 rounded-lg border text-xs transition-colors disabled:opacity-50 ${
+                        isDark
+                          ? "border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800"
+                          : "border-stone-200 text-stone-500 hover:text-stone-900 hover:bg-stone-100"
+                      }`}
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
                         />
                       </svg>
                     </button>
@@ -801,6 +852,22 @@ export function LibraryScreen() {
             </div>
           </div>
         </div>
+      )}
+      {/* Cloud-Only Book Direct Website Download Modal */}
+      {cloudDownloadTarget && (
+        <CloudBookDownloadModal
+          book={cloudDownloadTarget.book}
+          autoStart={cloudDownloadTarget.autoStart}
+          onClose={() => setCloudDownloadTarget(null)}
+          onReadyToRead={(readyBookId, autoOpen) => {
+            setCloudDownloadTarget(null);
+            if (autoOpen) {
+              router.push(`/reader?id=${encodeURIComponent(readyBookId)}`);
+            } else {
+              showToast(`"${cloudDownloadTarget.book.title}" is ready to read.`);
+            }
+          }}
+        />
       )}
     </AppShell>
   );

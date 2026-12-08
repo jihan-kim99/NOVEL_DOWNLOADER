@@ -94,7 +94,10 @@ interface AppContextValue {
     bookId: string,
     options?: { removeFromCloud?: boolean }
   ) => Promise<void>;
-  importEpubFile: (file: File) => Promise<LibraryBookMeta>;
+  importEpubFile: (
+    file: File,
+    options?: { targetBookId?: string }
+  ) => Promise<LibraryBookMeta>;
   exportBookAsEpub: (bookId: string) => Promise<void>;
   refreshLocalLibrary: () => Promise<void>;
 
@@ -703,8 +706,49 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const importEpubFile = useCallback(
-    async (file: File): Promise<LibraryBookMeta> => {
-      const record = await parseEpubFile(file);
+    async (
+      file: File,
+      options?: { targetBookId?: string }
+    ): Promise<LibraryBookMeta> => {
+      const parsed = await parseEpubFile(file);
+      let resolvedId = parsed.meta.id;
+      if (options?.targetBookId) {
+        resolvedId = options.targetBookId;
+      } else if (
+        parsed.legacyEpubId !== parsed.meta.id &&
+        (cloudBooksRef.current.has(parsed.legacyEpubId) ||
+          localBooksRef.current.has(parsed.legacyEpubId))
+      ) {
+        resolvedId = parsed.legacyEpubId;
+      }
+
+      const existingMeta =
+        localBooksRef.current.get(resolvedId)?.meta ||
+        cloudBooksRef.current.get(resolvedId);
+
+      const record: LocalBookRecord = {
+        meta: {
+          ...parsed.meta,
+          id: resolvedId,
+          // Preserve existing sourceUrl/platform if the newly imported EPUB lacks one
+          platform:
+            parsed.meta.sourceUrl || !existingMeta?.sourceUrl
+              ? parsed.meta.platform
+              : existingMeta.platform,
+          sourceBookId:
+            parsed.meta.sourceUrl || !existingMeta?.sourceUrl
+              ? parsed.meta.sourceBookId
+              : existingMeta.sourceBookId,
+          domain:
+            parsed.meta.sourceUrl || !existingMeta?.sourceUrl
+              ? parsed.meta.domain
+              : existingMeta.domain,
+          sourceUrl: parsed.meta.sourceUrl || existingMeta?.sourceUrl || "",
+          coverHue: existingMeta?.coverHue ?? parsed.meta.coverHue,
+        },
+        chapters: parsed.chapters,
+        coverDataUrl: parsed.coverDataUrl,
+      };
       return saveBookToLibrary(record);
     },
     [saveBookToLibrary]
@@ -732,7 +776,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       chapters,
       zip,
       record.meta.author || undefined,
-      !native
+      !native,
+      record.meta.sourceUrl || undefined
     );
 
     if (native) {

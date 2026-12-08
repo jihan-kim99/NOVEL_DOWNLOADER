@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -26,6 +26,7 @@ import type {
   ReaderTheme,
 } from "../types/library";
 import { AuthModal } from "./AuthModal";
+import { CloudBookDownloadModal } from "./CloudBookDownloadModal";
 
 const PAGE_COLUMN_GAP = 40;
 const PAGED_FOOTER_HEIGHT = 30;
@@ -110,7 +111,6 @@ const THEME_STYLES: Record<
 
 export function ReaderScreen() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const bookId = searchParams.get("id") || "";
 
   const {
@@ -126,7 +126,9 @@ export function ReaderScreen() {
   } = useApp();
 
   const [record, setRecord] = useState<LocalBookRecord | null>(null);
-  const [loadedBookId, setLoadedBookId] = useState<string>("");
+  const [loadedBookKey, setLoadedBookKey] = useState<string>("");
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const [chapterIndex, setChapterIndex] = useState(0);
   const [scrollPercent, setScrollPercent] = useState(0);
   const [hudVisible, setHudVisible] = useState(true);
@@ -142,7 +144,8 @@ export function ReaderScreen() {
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  const loading = Boolean(bookId) && loadedBookId !== bookId;
+  const expectedBookKey = `${bookId}:${reloadNonce}`;
+  const loading = Boolean(bookId) && loadedBookKey !== expectedBookKey;
   const isPaged = readerSettings.readingMode === "paged";
 
   const pagedStageRef = useRef<HTMLDivElement | null>(null);
@@ -246,13 +249,13 @@ export function ReaderScreen() {
         if (active) setRecord(null);
       })
       .finally(() => {
-        if (active) setLoadedBookId(bookId);
+        if (active) setLoadedBookKey(expectedBookKey);
       });
 
     return () => {
       active = false;
     };
-  }, [bookId]);
+  }, [bookId, expectedBookKey]);
 
   // Detect newer reading progress pushed from another device via Firestore
   const remoteUpdateBanner = useMemo(() => {
@@ -978,10 +981,14 @@ export function ReaderScreen() {
             borderColor: themeStyle.border,
           }}
         >
-          <h1 className="text-lg font-bold">Book not found on this device</h1>
+          <h1 className="text-lg font-bold">
+            {mergedBook
+              ? `"${mergedBook.title}" is not on this device yet`
+              : "Book not found on this device"}
+          </h1>
           <p className="text-xs leading-relaxed" style={{ color: themeStyle.mutedText }}>
-            {mergedBook?.sourceUrl
-              ? `"${mergedBook.title}" is in your synced library, but its chapters haven't been downloaded to this device yet.`
+            {mergedBook
+              ? `Synced at Chapter ${mergedBook.currentChapterIndex + 1} of ${mergedBook.totalChapters} (${mergedBook.overallPercent}%). Download directly from the website to build the EPUB on this device and continue reading.`
               : "This book is not cached locally yet. Return to your Library to open or download it."}
           </p>
           <div className="flex items-center justify-center gap-3 flex-wrap">
@@ -992,21 +999,31 @@ export function ReaderScreen() {
             >
               Back to Library
             </Link>
-            {mergedBook?.sourceUrl && (
+            {mergedBook && (
               <button
                 type="button"
-                onClick={() =>
-                  router.push(
-                    `/downloader?url=${encodeURIComponent(mergedBook.sourceUrl)}`
-                  )
-                }
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+                onClick={() => setDownloadModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
               >
-                Download Now
+                {mergedBook.sourceUrl
+                  ? "Download & Continue"
+                  : "Download from Website"}
               </button>
             )}
           </div>
         </div>
+
+        {mergedBook && downloadModalOpen && (
+          <CloudBookDownloadModal
+            book={mergedBook}
+            autoStart={Boolean(mergedBook.sourceUrl)}
+            onClose={() => setDownloadModalOpen(false)}
+            onReadyToRead={() => {
+              setDownloadModalOpen(false);
+              setReloadNonce((n) => n + 1);
+            }}
+          />
+        )}
       </div>
     );
   }

@@ -59,7 +59,8 @@ export async function generateEpub(
   chapters: Chapter[],
   zip: JSZip,
   author?: string,
-  autoBrowserDownload: boolean = true
+  autoBrowserDownload: boolean = true,
+  sourceUrl?: string
 ): Promise<GeneratedEpub> {
   const oebps = zip.folder("OEBPS");
   if (!oebps) throw new Error("Failed to create OEBPS folder");
@@ -69,6 +70,10 @@ export async function generateEpub(
   const creatorXml = author
     ? `\n    <dc:creator>${escapeXml(author)}</dc:creator>`
     : "";
+  const sourceXml =
+    sourceUrl && sourceUrl.trim()
+      ? `\n    <dc:source>${escapeXml(sourceUrl.trim())}</dc:source>`
+      : "";
 
   oebps.file("styles.css", EPUB_CSS);
 
@@ -90,7 +95,7 @@ export async function generateEpub(
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${safeTitle}</dc:title>${creatorXml}
     <dc:language>ja</dc:language>
-    <dc:identifier id="BookId">urn:uuid:${safeBookId}</dc:identifier>
+    <dc:identifier id="BookId">urn:uuid:${safeBookId}</dc:identifier>${sourceXml}
     <meta property="dcterms:modified">${
       new Date().toISOString().split(".")[0]
     }Z</meta>

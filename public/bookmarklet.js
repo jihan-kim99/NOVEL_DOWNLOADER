@@ -551,7 +551,7 @@
     };
   }
 
-  async function buildAndSaveEpub(JSZip, title, bookId, author, chapters) {
+  async function buildAndSaveEpub(JSZip, title, bookId, author, chapters, sourceUrl) {
     const zip = new JSZip();
     zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
     zip.folder("META-INF").file(
@@ -577,6 +577,9 @@ em.emphasisDots{font-style:normal;-webkit-text-emphasis:filled sesame;text-empha
     const safeId = escapeXml(bookId);
     const creatorXml = author
       ? `\n    <dc:creator>${escapeXml(author)}</dc:creator>`
+      : "";
+    const sourceXml = sourceUrl
+      ? `\n    <dc:source>${escapeXml(sourceUrl)}</dc:source>`
       : "";
 
     chapters.forEach((ch, idx) => {
@@ -607,7 +610,7 @@ em.emphasisDots{font-style:normal;-webkit-text-emphasis:filled sesame;text-empha
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${safeTitle}</dc:title>${creatorXml}
     <dc:language>ja</dc:language>
-    <dc:identifier id="BookId">urn:uuid:${safeId}</dc:identifier>
+    <dc:identifier id="BookId">urn:uuid:${safeId}</dc:identifier>${sourceXml}
     <meta property="dcterms:modified">${new Date().toISOString().split(".")[0]}Z</meta>
   </metadata>
   <manifest>
@@ -854,12 +857,16 @@ ${chapters
 
       ui.setStatus("Building EPUB...");
       ui.setProgress(100);
+      const sourceUrl = isNarou
+        ? `${location.origin}/${bookId}/`
+        : `https://kakuyomu.jp/works/${bookId}`;
       const { blob, fileName } = await buildAndSaveEpub(
         JSZip,
         info.title,
         bookId,
         info.author,
-        chapters
+        chapters,
+        sourceUrl
       );
       ui.showDownloadActions(blob, fileName);
       ui.done(`Ready! ${chapters.length} episodes. Tap Save EPUB if download didn't start.`);

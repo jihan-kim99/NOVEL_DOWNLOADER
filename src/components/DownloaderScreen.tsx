@@ -115,8 +115,13 @@ export function DownloaderScreen() {
   const searchParams = useSearchParams();
   const initialUrlParam = searchParams.get("url") || "";
   const initialTabParam = searchParams.get("tab");
+  const targetBookIdParam = searchParams.get("targetBookId") || "";
 
-  const { saveBookToLibrary, readerSettings, user } = useApp();
+  const { books, saveBookToLibrary, readerSettings, user } = useApp();
+  const targetCloudBook = useMemo(
+    () => (targetBookIdParam ? books.find((b) => b.id === targetBookIdParam) || null : null),
+    [books, targetBookIdParam]
+  );
 
   const [activeTab, setActiveTab] = useState<DownloaderTab>(() =>
     resolveInitialTab(initialTabParam, initialUrlParam)
@@ -181,6 +186,7 @@ export function DownloaderScreen() {
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadingRef = useRef(false);
   const libraryRef = useRef<LibraryNovel[]>([]);
+  const booksRef = useRef(books);
 
   const theme = readerSettings.theme;
   const isSuperDark = theme === "super-dark";
@@ -213,6 +219,10 @@ export function DownloaderScreen() {
   useEffect(() => {
     libraryRef.current = library;
   }, [library]);
+
+  useEffect(() => {
+    booksRef.current = books;
+  }, [books]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -773,7 +783,21 @@ export function DownloaderScreen() {
         // Save into the in-app Reader Library + sync metadata to Firebase account
         if (saveToReaderLibrary) {
           setStatus("Saving novel to Reader Library...");
-          const readerBookId = computeBookId(platform, bookId);
+          const defaultBookId = computeBookId(platform, bookId);
+          const matchedExisting =
+            (targetBookIdParam
+              ? booksRef.current.find((b) => b.id === targetBookIdParam)
+              : undefined) ||
+            booksRef.current.find(
+              (b) =>
+                b.id === defaultBookId ||
+                (b.platform === platform &&
+                  b.sourceBookId.toLowerCase() === bookId.toLowerCase()) ||
+                (b.sourceUrl &&
+                  b.sourceUrl.replace(/\/+$/, "").toLowerCase() ===
+                    canonicalUrl.replace(/\/+$/, "").toLowerCase())
+            );
+          const readerBookId = matchedExisting?.id || targetBookIdParam || defaultBookId;
           await saveBookToLibrary({
             meta: {
               id: readerBookId,
@@ -788,11 +812,12 @@ export function DownloaderScreen() {
               currentChapterTitle: storedChapters[0]?.title || "",
               scrollPercent: 0,
               overallPercent: 0,
-              coverHue: computeCoverHue(info.title),
+              coverHue: matchedExisting?.coverHue ?? computeCoverHue(info.title),
               addedAt: now,
               lastReadAt: now,
             },
             chapters: storedChapters,
+            coverDataUrl: matchedExisting?.coverDataUrl,
           });
           setSavedReaderBookId(readerBookId);
         }
@@ -804,7 +829,8 @@ export function DownloaderScreen() {
           chapters,
           zip,
           info.author,
-          !nativeMode && autoSaveFile
+          !nativeMode && autoSaveFile,
+          canonicalUrl
         );
 
         let savedNativeFile: NativeSavedFile | undefined;
@@ -941,6 +967,7 @@ export function DownloaderScreen() {
       saveBookToLibrary,
       saveToReaderLibrary,
       showToast,
+      targetBookIdParam,
       useBridgeForAll,
       user,
     ]
@@ -1610,6 +1637,22 @@ export function DownloaderScreen() {
                 </button>
               )}
             </div>
+
+            {targetCloudBook && (
+              <div
+                className={`px-3.5 py-2.5 rounded-xl border text-xs ${
+                  isDark
+                    ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-300"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-800"
+                }`}
+              >
+                Downloading for <strong>{targetCloudBook.title}</strong> — your
+                synced progress (Chapter{" "}
+                {targetCloudBook.currentChapterIndex + 1} of{" "}
+                {targetCloudBook.totalChapters}) will be preserved and linked to
+                this website URL.
+              </div>
+            )}
 
             <form
               onSubmit={handleDownloadFormSubmit}

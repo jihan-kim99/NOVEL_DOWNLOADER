@@ -5,7 +5,37 @@ import {
   type LocalBookRecord,
   type StoredChapter,
 } from "../types/library";
+import { buildCanonicalNovelUrl } from "./library-storage";
 import { sanitizeChapterHtml } from "./sanitize-html";
+import { parseNovelInput, type ParsedNovelInput } from "./url-parser";
+
+export interface ParsedEpubRecord extends LocalBookRecord {
+  /** Legacy hash-based epub_* ID for backward compatibility with previously synced EPUB books */
+  legacyEpubId: string;
+}
+
+function detectWebNovelSource(
+  sourceMeta: string,
+  identifierMeta: string
+): ParsedNovelInput | null {
+  const candidates: string[] = [];
+  if (sourceMeta.trim()) {
+    candidates.push(sourceMeta.trim());
+  }
+  const cleanedId = identifierMeta.replace(/^urn:uuid:/i, "").trim();
+  if (cleanedId) {
+    candidates.push(cleanedId);
+  }
+
+  for (const candidate of candidates) {
+    try {
+      return parseNovelInput(candidate);
+    } catch {
+      // Not a supported web novel URL or ID
+    }
+  }
+  return null;
+}
 
 function resolveZipPath(baseDir: string, relPath: string): string {
   const cleaned = decodeURIComponent(relPath.split("#")[0].split("?")[0]);
@@ -34,7 +64,7 @@ function hashString(input: string): string {
   return (h >>> 0).toString(36);
 }
 
-export async function parseEpubFile(file: File): Promise<LocalBookRecord> {
+export async function parseEpubFile(file: File): Promise<ParsedEpubRecord> {
   const zip = await JSZip.loadAsync(file);
   const parser = new DOMParser();
 
@@ -79,6 +109,7 @@ export async function parseEpubFile(file: File): Promise<LocalBookRecord> {
     getMetaText("title") || file.name.replace(/\.epub$/i, "").trim() || "Untitled Book";
   const author = getMetaText("creator") || "";
   const identifier = getMetaText("identifier") || "";
+  const sourceMeta = getMetaText("source") || "";
 
   // 2. Build manifest map
   const manifest = new Map<
@@ -200,7 +231,11 @@ export async function parseEpubFile(file: File): Promise<LocalBookRecord> {
   }
 
   const stableSeed = identifier || `${title}::${author}::${chapters.length}`;
-  const bookId = computeBookId("epub", hashString(stableSeed));
+  const legacyEpubId = computeBookId("epub", hashString(stableSeed));
+  const webSource = detectWebNovelSource(sourceMeta, identifier);
+  const bookId = webSource
+    ? computeBookId(webSource.platform, webSource.bookId)
+    : legacyEpubId;
   const now = Date.now();
 
   return {
@@ -208,10 +243,16 @@ export async function parseEpubFile(file: File): Promise<LocalBookRecord> {
       id: bookId,
       title: title.slice(0, 280),
       author: author.slice(0, 180),
-      platform: "epub",
-      sourceBookId: hashString(stableSeed),
-      domain: "",
-      sourceUrl: "",
+      platform: webSource ? webSource.platform : "epub",
+      sourceBookId: webSource ? webSource.bookId : hashString(stableSeed),
+      domain: webSource ? webSource.domain : "",
+      sourceUrl: webSource
+        ? buildCanonicalNovelUrl(
+            webSource.platform,
+            webSource.domain,
+            webSource.bookId
+          )
+        : "",
       totalChapters: chapters.length,
       currentChapterIndex: 0,
       currentChapterTitle: chapters[0].title,
@@ -223,5 +264,6 @@ export async function parseEpubFile(file: File): Promise<LocalBookRecord> {
     },
     chapters,
     coverDataUrl,
+    legacyEpubId,
   };
 }
