@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AppProvider } from "../context/AppContext";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Novel Downloader",
+  title: "Novel Library & Reader",
   description:
-    "Download EPUB novels from Kakuyomu, Shosetsuka ni Narou (ncode), and Narou R18 (Nocturne, Moonlight, Midnight).",
+    "Read, organize, sync reading progress across devices, and download EPUB novels from Kakuyomu, Shosetsuka ni Narou, and Narou R18.",
 };
 
 export default function RootLayout({
@@ -28,7 +29,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {children}
+        <AppProvider>{children}</AppProvider>
       </body>
     </html>
   );

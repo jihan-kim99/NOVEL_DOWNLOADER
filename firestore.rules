@@ -1,0 +1,225 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (matches request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, equals userId & request.auth.uid)
+//   - displayName: string (required, 0..100 chars)
+//   - email: string (required, 0..254 chars, empty or valid email format)
+//   - createdAt: timestamp (required, immutable, equals request.time on create)
+//   - updatedAt: timestamp (required, equals request.time)
+//
+// Collection: users/{userId}/library
+// Document ID: {bookId} (1..160 chars, matches data.id)
+// Fields:
+//   - id: string (required, immutable, 1..160 chars, matches bookId)
+//   - title: string (required, 1..300 chars)
+//   - author: string (required, 0..200 chars)
+//   - platform: string (required, one of 'narou', 'kakuyomu', 'epub')
+//   - sourceBookId: string (required, 0..160 chars)
+//   - domain: string (required, 0..120 chars)
+//   - sourceUrl: string (required, 0..500 chars, empty or http(s) URL)
+//   - totalChapters: number (required, 1..20000)
+//   - currentChapterIndex: number (required, 0..totalChapters-1)
+//   - currentChapterTitle: string (required, 0..300 chars)
+//   - scrollPercent: number (required, 0..100)
+//   - overallPercent: number (required, 0..100)
+//   - coverHue: number (required, 0..360)
+//   - addedAt: number (required, immutable, >= 0)
+//   - lastReadAt: number (required, >= 0)
+//   - updatedAt: timestamp (required, equals request.time)
+//
+// Collection: users/{userId}/preferences
+// Document ID: 'reader'
+// Fields:
+//   - theme: string (required, one of 'normal', 'dark', 'super-dark')
+//   - fontFamily: string (required, one of 'serif', 'sans', 'georgia', 'mono')
+//   - fontSize: number (required, 13..30)
+//   - lineHeight: number (required, 1.3..2.4)
+//   - marginX: number (required, 0..96)
+//   - marginY: number (required, 16..96)
+//   - maxWidth: number (required, 480..1040)
+//   - paragraphSpacing: number (required, 0.2..1.8)
+//   - textAlign: string (required, one of 'left', 'justify')
+//   - brightness: number (required, 60..100)
+//   - updatedAt: timestamp (required, equals request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data, userId) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        hasRequiredFields(['uid', 'displayName', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == userId &&
+        data.displayName is string && data.displayName.size() <= 100 &&
+        data.email is string && (data.email == '' || isValidEmail(data.email)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLibraryBook(data, bookId) {
+      return hasOnlyAllowedFields([
+          'id', 'title', 'author', 'platform', 'sourceBookId', 'domain',
+          'sourceUrl', 'totalChapters', 'currentChapterIndex',
+          'currentChapterTitle', 'scrollPercent', 'overallPercent',
+          'coverHue', 'addedAt', 'lastReadAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'id', 'title', 'author', 'platform', 'sourceBookId', 'domain',
+          'sourceUrl', 'totalChapters', 'currentChapterIndex',
+          'currentChapterTitle', 'scrollPercent', 'overallPercent',
+          'coverHue', 'addedAt', 'lastReadAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 160 && data.id == bookId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.author is string && data.author.size() <= 200 &&
+        data.platform is string && data.platform in ['narou', 'kakuyomu', 'epub'] &&
+        data.sourceBookId is string && data.sourceBookId.size() <= 160 &&
+        data.domain is string && data.domain.size() <= 120 &&
+        data.sourceUrl is string && (data.sourceUrl == '' || isValidUrl(data.sourceUrl)) &&
+        data.totalChapters is number && data.totalChapters >= 1 && data.totalChapters <= 20000 &&
+        data.currentChapterIndex is number && data.currentChapterIndex >= 0 && data.currentChapterIndex < data.totalChapters &&
+        data.currentChapterTitle is string && data.currentChapterTitle.size() <= 300 &&
+        data.scrollPercent is number && data.scrollPercent >= 0 && data.scrollPercent <= 100 &&
+        data.overallPercent is number && data.overallPercent >= 0 && data.overallPercent <= 100 &&
+        data.coverHue is number && data.coverHue >= 0 && data.coverHue <= 360 &&
+        data.addedAt is number && data.addedAt >= 0 &&
+        data.lastReadAt is number && data.lastReadAt >= 0 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidReaderPreferences(data) {
+      return hasOnlyAllowedFields([
+          'theme', 'fontFamily', 'fontSize', 'lineHeight', 'marginX',
+          'marginY', 'maxWidth', 'paragraphSpacing', 'textAlign',
+          'brightness', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'theme', 'fontFamily', 'fontSize', 'lineHeight', 'marginX',
+          'marginY', 'maxWidth', 'paragraphSpacing', 'textAlign',
+          'brightness', 'updatedAt'
+        ]) &&
+        data.theme is string && data.theme in ['normal', 'dark', 'super-dark'] &&
+        data.fontFamily is string && data.fontFamily in ['serif', 'sans', 'georgia', 'mono'] &&
+        data.fontSize is number && data.fontSize >= 13 && data.fontSize <= 30 &&
+        data.lineHeight is number && data.lineHeight >= 1.3 && data.lineHeight <= 2.4 &&
+        data.marginX is number && data.marginX >= 0 && data.marginX <= 96 &&
+        data.marginY is number && data.marginY >= 16 && data.marginY <= 96 &&
+        data.maxWidth is number && data.maxWidth >= 480 && data.maxWidth <= 1040 &&
+        data.paragraphSpacing is number && data.paragraphSpacing >= 0.2 && data.paragraphSpacing <= 1.8 &&
+        data.textAlign is string && data.textAlign in ['left', 'justify'] &&
+        data.brightness is number && data.brightness >= 60 && data.brightness <= 100 &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private user profile (contains email PII — strictly owner-only)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        isValidUserProfile(request.resource.data, userId);
+      allow delete: if false;
+
+      // Synced library metadata & reading progress
+      match /library/{bookId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          parentUserExists(userId) &&
+          isValidLibraryBook(request.resource.data, bookId);
+        allow update: if isOwner(userId) &&
+          parentUserExists(userId) &&
+          areImmutableFieldsUnchanged(['id', 'addedAt']) &&
+          isValidLibraryBook(request.resource.data, bookId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Synced reader preferences (only the 'reader' document is permitted)
+      match /preferences/{prefId} {
+        allow read: if isOwner(userId) && prefId == 'reader';
+        allow create: if isOwner(userId) &&
+          prefId == 'reader' &&
+          parentUserExists(userId) &&
+          isValidReaderPreferences(request.resource.data);
+        allow update: if isOwner(userId) &&
+          prefId == 'reader' &&
+          parentUserExists(userId) &&
+          isValidReaderPreferences(request.resource.data);
+        allow delete: if false;
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
