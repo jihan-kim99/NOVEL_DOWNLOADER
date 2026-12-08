@@ -142,10 +142,9 @@ export function AuthModal() {
         {!firebaseReady && (
           <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-500 leading-relaxed">
             <strong className="font-semibold">Firebase Web App keys not configured yet.</strong>{" "}
-            Copy <code>.env.local.example</code> to <code>.env.local</code> and add
-            your <code>NEXT_PUBLIC_FIREBASE_API_KEY</code> and{" "}
-            <code>NEXT_PUBLIC_FIREBASE_APP_ID</code> for project{" "}
-            <code>novel-downloader-a7bf0</code>, then restart the dev server.
+            Set the <code>NEXT_PUBLIC_FIREBASE_*</code> environment variables in{" "}
+            <code>.env.local</code> (local), Vercel Environment Variables (web),
+            or GitHub Actions Secrets (Android APK), then rebuild.
           </div>
         )}
 

@@ -6,6 +6,8 @@ export type ReaderFontFamily = "serif" | "sans" | "georgia" | "mono";
 
 export type ReaderTextAlign = "left" | "justify";
 
+export type ReaderMode = "paged" | "scroll";
+
 export interface StoredChapter {
   index: number;
   title: string;
@@ -71,6 +73,14 @@ export interface ReaderSettings {
   textAlign: ReaderTextAlign;
   /** text luminance/brightness 60..100 for super-dark comfort */
   brightness: number;
+  /** "paged" = horizontal book pages side-by-side; "scroll" = vertical scrolling */
+  readingMode: ReaderMode;
+  /** One-touch tap on left/right edges to turn pages (center toggles menu) */
+  tapToTurn: boolean;
+  /** Use hardware volume buttons to turn pages */
+  volumeKeyNavigation: boolean;
+  /** Swap volume buttons (true: Volume Up = next, Volume Down = prev) */
+  invertVolumeKeys: boolean;
 }
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -84,6 +94,10 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   paragraphSpacing: 0.9,
   textAlign: "left",
   brightness: 100,
+  readingMode: "paged",
+  tapToTurn: true,
+  volumeKeyNavigation: true,
+  invertVolumeKeys: false,
 };
 
 export function computeBookId(platform: BookPlatform, rawId: string): string {

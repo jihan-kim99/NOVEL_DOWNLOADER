@@ -215,6 +215,22 @@ export function subscribeCloudReaderSettings(
           60,
           100
         ),
+        readingMode:
+          d.readingMode === "paged" || d.readingMode === "scroll"
+            ? d.readingMode
+            : DEFAULT_READER_SETTINGS.readingMode,
+        tapToTurn:
+          typeof d.tapToTurn === "boolean"
+            ? d.tapToTurn
+            : DEFAULT_READER_SETTINGS.tapToTurn,
+        volumeKeyNavigation:
+          typeof d.volumeKeyNavigation === "boolean"
+            ? d.volumeKeyNavigation
+            : DEFAULT_READER_SETTINGS.volumeKeyNavigation,
+        invertVolumeKeys:
+          typeof d.invertVolumeKeys === "boolean"
+            ? d.invertVolumeKeys
+            : DEFAULT_READER_SETTINGS.invertVolumeKeys,
       };
       onData(merged);
     },
@@ -232,7 +248,7 @@ export async function saveCloudReaderSettings(
   if (!db) return;
 
   const prefRef = doc(db, "users", uid, "preferences", "reader");
-  await setDoc(prefRef, {
+  const corePayload = {
     theme: settings.theme,
     fontFamily: settings.fontFamily,
     fontSize: clamp(settings.fontSize, 13, 30),
@@ -246,5 +262,26 @@ export async function saveCloudReaderSettings(
     textAlign: settings.textAlign,
     brightness: Math.round(clamp(settings.brightness, 60, 100)),
     updatedAt: serverTimestamp(),
-  });
+  };
+
+  try {
+    await setDoc(prefRef, {
+      ...corePayload,
+      readingMode: settings.readingMode,
+      tapToTurn: Boolean(settings.tapToTurn),
+      volumeKeyNavigation: Boolean(settings.volumeKeyNavigation),
+      invertVolumeKeys: Boolean(settings.invertVolumeKeys),
+    });
+  } catch (err) {
+    // Graceful fallback if deployed firestore.rules has not yet been updated with new preference fields
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    if (code === "permission-denied") {
+      await setDoc(prefRef, corePayload);
+    } else {
+      throw err;
+    }
+  }
 }

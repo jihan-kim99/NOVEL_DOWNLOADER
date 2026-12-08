@@ -46,6 +46,10 @@ rules_version = '2';
 //   - paragraphSpacing: number (required, 0.2..1.8)
 //   - textAlign: string (required, one of 'left', 'justify')
 //   - brightness: number (required, 60..100)
+//   - readingMode: string (optional, one of 'paged', 'scroll')
+//   - tapToTurn: bool (optional)
+//   - volumeKeyNavigation: bool (optional)
+//   - invertVolumeKeys: bool (optional)
 //   - updatedAt: timestamp (required, equals request.time)
 //
 // ===============================================================
@@ -152,7 +156,8 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
           'theme', 'fontFamily', 'fontSize', 'lineHeight', 'marginX',
           'marginY', 'maxWidth', 'paragraphSpacing', 'textAlign',
-          'brightness', 'updatedAt'
+          'brightness', 'readingMode', 'tapToTurn', 'volumeKeyNavigation',
+          'invertVolumeKeys', 'updatedAt'
         ]) &&
         hasRequiredFields([
           'theme', 'fontFamily', 'fontSize', 'lineHeight', 'marginX',
@@ -169,6 +174,10 @@ service cloud.firestore {
         data.paragraphSpacing is number && data.paragraphSpacing >= 0.2 && data.paragraphSpacing <= 1.8 &&
         data.textAlign is string && data.textAlign in ['left', 'justify'] &&
         data.brightness is number && data.brightness >= 60 && data.brightness <= 100 &&
+        (!('readingMode' in data) || (data.readingMode is string && data.readingMode in ['paged', 'scroll'])) &&
+        (!('tapToTurn' in data) || data.tapToTurn is bool) &&
+        (!('volumeKeyNavigation' in data) || data.volumeKeyNavigation is bool) &&
+        (!('invertVolumeKeys' in data) || data.invertVolumeKeys is bool) &&
         data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 

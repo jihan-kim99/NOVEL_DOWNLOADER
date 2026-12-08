@@ -82,3 +82,43 @@ body {
   margin: 1.25em auto;
   display: block;
 }
+
+/* Paginated book mode (side-by-side multi-column pages, zero animation) */
+.reader-paged-stage {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+.reader-paged-columns {
+  box-sizing: border-box;
+  column-fill: auto;
+  -webkit-column-fill: auto;
+}
+
+.reader-paged-columns .reader-prose p {
+  orphans: 1;
+  widows: 1;
+}
+
+.reader-paged-columns h1,
+.reader-paged-columns h2,
+.reader-paged-columns h3,
+.reader-paged-columns h4 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.reader-paged-columns .reader-prose img {
+  max-height: calc(var(--reader-page-height, 600px) - 24px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.reader-paged-columns .reader-prose hr,
+.reader-paged-columns .reader-prose hr.section-break {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}

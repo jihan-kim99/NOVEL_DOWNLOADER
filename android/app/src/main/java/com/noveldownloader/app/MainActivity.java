@@ -2,6 +2,7 @@ package com.noveldownloader.app;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import java.util.regex.Matcher;
@@ -15,8 +16,37 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(InternalBrowserPlugin.class);
+        registerPlugin(VolumeKeysPlugin.class);
         super.onCreate(savedInstanceState);
         handleShareIntent(getIntent());
+    }
+
+    @Override
+    public void onDestroy() {
+        VolumeKeysPlugin.setEnabledStatic(false);
+        super.onDestroy();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (VolumeKeysPlugin.isEnabled()) {
+            int keyCode = event.getKeyCode();
+            if (
+                keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+                keyCode == KeyEvent.KEYCODE_VOLUME_UP
+            ) {
+                if (
+                    event.getAction() == KeyEvent.ACTION_DOWN &&
+                    event.getRepeatCount() == 0
+                ) {
+                    String direction =
+                        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? "down" : "up";
+                    VolumeKeysPlugin.dispatchVolumeKey(getBridge(), direction);
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
