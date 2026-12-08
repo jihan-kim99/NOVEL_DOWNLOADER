@@ -201,6 +201,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Sync root document background with the active theme to avoid light/gray edge flashes
+  useEffect(() => {
+    const bg =
+      readerSettings.theme === "super-dark"
+        ? "#000000"
+        : readerSettings.theme === "dark"
+        ? "#111318"
+        : "#f6f5f0";
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+  }, [readerSettings.theme]);
+
   const refreshLocalLibrary = useCallback(async () => {
     try {
       const items = await listLocalBooks();
