@@ -92,7 +92,6 @@ public class InAppBrowserActivity extends AppCompatActivity {
     private String detectedNovelUrl = null;
     private String detectedSiteLabel = null;
     private boolean isLoadingPage = false;
-    private boolean wasImeVisible = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -110,8 +109,8 @@ public class InAppBrowserActivity extends AppCompatActivity {
         LinearLayout root = buildUi();
         setContentView(root);
 
-        setupImmersiveFullscreen(root);
-        applyImmersiveFullscreen();
+        setupSystemBars(root);
+        showSystemBars();
 
         setupWebView();
 
@@ -134,22 +133,23 @@ public class InAppBrowserActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        applyImmersiveFullscreen();
+        showSystemBars();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            applyImmersiveFullscreen();
+            showSystemBars();
         }
     }
 
     @SuppressWarnings("deprecation")
-    private void setupImmersiveFullscreen(View root) {
+    private void setupSystemBars(View root) {
         Window window = getWindow();
         if (window == null) return;
 
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
@@ -171,48 +171,42 @@ public class InAppBrowserActivity extends AppCompatActivity {
             window.setAttributes(lp);
         }
 
+        // Pad the in-app browser cleanly below the status bar and above the navigation bar / IME
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() |
+                WindowInsetsCompat.Type.displayCutout()
+            );
             boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
             Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
-            int bottomPadding = imeVisible ? imeInsets.bottom : 0;
+            int bottomPadding = Math.max(bars.bottom, imeVisible ? imeInsets.bottom : 0);
 
             if (
-                v.getPaddingLeft() != 0 ||
-                v.getPaddingTop() != 0 ||
-                v.getPaddingRight() != 0 ||
+                v.getPaddingLeft() != bars.left ||
+                v.getPaddingTop() != bars.top ||
+                v.getPaddingRight() != bars.right ||
                 v.getPaddingBottom() != bottomPadding
             ) {
-                v.setPadding(0, 0, 0, bottomPadding);
+                v.setPadding(bars.left, bars.top, bars.right, bottomPadding);
             }
 
-            boolean imeJustClosed = wasImeVisible && !imeVisible;
-            wasImeVisible = imeVisible;
-            if (imeJustClosed) {
-                v.post(this::applyImmersiveFullscreen);
-            }
-
-            return new WindowInsetsCompat.Builder(insets)
-                .setInsets(
-                    WindowInsetsCompat.Type.systemBars() |
-                    WindowInsetsCompat.Type.displayCutout(),
-                    Insets.NONE
-                )
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
-                .build();
+            return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(root);
     }
 
-    private void applyImmersiveFullscreen() {
+    private void showSystemBars() {
         Window window = getWindow();
         if (window == null) return;
         WindowInsetsControllerCompat controller =
             WindowCompat.getInsetsController(window, window.getDecorView());
         if (controller == null) return;
+        controller.setAppearanceLightStatusBars(false);
+        controller.setAppearanceLightNavigationBars(false);
         controller.setSystemBarsBehavior(
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         );
-        controller.hide(WindowInsetsCompat.Type.systemBars());
+        controller.show(WindowInsetsCompat.Type.systemBars());
     }
 
     private LinearLayout buildUi() {

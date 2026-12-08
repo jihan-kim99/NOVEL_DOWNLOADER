@@ -13,11 +13,11 @@ const config: CapacitorConfig = {
       enabled: true,
     },
     SystemBars: {
-      // Disable Capacitor's automatic decorView inset padding (which leaves gray
-      // top/bottom bars) and hide both system bars on launch; MainActivity enforces
-      // true edge-to-edge immersive fullscreen.
+      // Disable Capacitor's automatic decorView inset padding and keep system bars
+      // visible on launch; MainActivity + SystemBarsControlPlugin manage insets for
+      // Library/Downloader and toggle immersive fullscreen only while reading.
       insetsHandling: "disable",
-      hidden: true,
+      hidden: false,
     },
   },
 };

@@ -47,7 +47,10 @@ import {
   saveLocalBook,
   updateLocalBookMeta,
 } from "../lib/local-library-db";
+import { useRouter } from "next/navigation";
 import { isNativeApp, nativeSaveEpub, nativeShareEpub } from "../lib/capacitor-native";
+import { registerBackButtonHandler } from "../lib/back-button";
+import { setNativeSystemBarsTheme } from "../lib/system-bars";
 
 const SETTINGS_STORAGE_KEY = "novel-reader-settings-v1";
 
@@ -153,6 +156,7 @@ export function formatFirebaseAuthError(error: unknown): string {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(isFirebaseConfigured);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -201,7 +205,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Sync root document background with the active theme to avoid light/gray edge flashes
+  // Sync root document background and native Android system bars with the active theme
   useEffect(() => {
     const bg =
       readerSettings.theme === "super-dark"
@@ -211,7 +215,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
         : "#f6f5f0";
     document.documentElement.style.backgroundColor = bg;
     document.body.style.backgroundColor = bg;
+    void setNativeSystemBarsTheme({
+      backgroundColor: bg,
+      isDark: readerSettings.theme !== "normal",
+    });
   }, [readerSettings.theme]);
+
+  // Navigate back to previous screen on Android Back press instead of exiting the app
+  useEffect(() => {
+    return registerBackButtonHandler(({ canGoBack }) => {
+      if (canGoBack) {
+        router.back();
+        return true;
+      }
+      const pathname =
+        typeof window !== "undefined" ? window.location.pathname : "/";
+      const isRoot =
+        pathname === "/" || pathname === "" || pathname === "/index.html";
+      if (!isRoot) {
+        router.replace("/");
+        return true;
+      }
+      return false;
+    });
+  }, [router]);
 
   const refreshLocalLibrary = useCallback(async () => {
     try {

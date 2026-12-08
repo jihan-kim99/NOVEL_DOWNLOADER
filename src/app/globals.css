@@ -122,3 +122,20 @@ body {
   break-inside: avoid;
   page-break-inside: avoid;
 }
+
+/* Reader settings drawer safe-area handling across mobile bottom-sheet & tablet side-drawer */
+.reader-settings-drawer {
+  max-height: min(
+    85vh,
+    calc(100dvh - var(--android-safe-top, env(safe-area-inset-top, 0px)) - 0.75rem)
+  );
+  padding-bottom: var(--android-safe-bottom, env(safe-area-inset-bottom, 0px));
+  padding-right: var(--android-safe-right, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .reader-settings-drawer {
+    max-height: 100%;
+    padding-top: var(--android-safe-top, env(safe-area-inset-top, 0px));
+  }
+}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../context/AppContext";
+import { registerBackButtonHandler } from "../lib/back-button";
 import { isNativeApp } from "../lib/capacitor-native";
 import type { MergedLibraryBook } from "../types/library";
 import { AppShell } from "./AppShell";
@@ -79,6 +80,14 @@ export function LibraryScreen() {
     : "bg-stone-100/80 border-stone-200";
 
   const subtleText = isDark ? "text-zinc-400" : "text-stone-500";
+
+  useEffect(() => {
+    if (!bookToDelete) return;
+    return registerBackButtonHandler(() => {
+      setBookToDelete(null);
+      return true;
+    });
+  }, [bookToDelete]);
 
   // Forward Android Capacitor share intents directly to /downloader
   useEffect(() => {

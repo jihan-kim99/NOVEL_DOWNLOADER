@@ -17,6 +17,8 @@ import {
   setNativeVolumeKeysEnabled,
   subscribeVolumeKeys,
 } from "../lib/volume-keys";
+import { registerBackButtonHandler } from "../lib/back-button";
+import { setNativeSystemBarsMode } from "../lib/system-bars";
 import type {
   LocalBookRecord,
   ReaderFontFamily,
@@ -115,6 +117,7 @@ export function ReaderScreen() {
     books,
     user,
     syncStatus,
+    authModalOpen,
     openAuthModal,
     updateBookProgress,
     readerSettings,
@@ -709,6 +712,41 @@ export function ReaderScreen() {
     [readerSettings.readingMode, updateReaderSettings]
   );
 
+  // Show Android top & bottom system bars whenever HUD/settings/TOC/loading is shown;
+  // hide them ONLY while actively reading so the reading canvas stays distraction-free.
+  const showAndroidSystemBars =
+    loading ||
+    !record ||
+    !currentChapter ||
+    hudVisible ||
+    tocOpen ||
+    settingsOpen ||
+    authModalOpen;
+
+  useEffect(() => {
+    void setNativeSystemBarsMode({
+      visible: showAndroidSystemBars,
+      overlay: true,
+    });
+  }, [showAndroidSystemBars]);
+
+  // Always restore visible, natively inset system bars when leaving the Reader
+  useEffect(() => {
+    return () => {
+      void setNativeSystemBarsMode({ visible: true, overlay: false });
+    };
+  }, []);
+
+  // Close open TOC / Settings drawer on Android Back button before navigating away
+  useEffect(() => {
+    if (!tocOpen && !settingsOpen) return;
+    return registerBackButtonHandler(() => {
+      setTocOpen(false);
+      setSettingsOpen(false);
+      return true;
+    });
+  }, [tocOpen, settingsOpen]);
+
   // Enable native Android hardware volume key capture while in Reader
   useEffect(() => {
     const shouldCapture =
@@ -992,6 +1030,9 @@ export function ReaderScreen() {
         style={{
           backgroundColor: themeStyle.hudBg,
           borderColor: themeStyle.border,
+          paddingTop: "var(--android-safe-top, env(safe-area-inset-top, 0px))",
+          paddingLeft: "var(--android-safe-left, env(safe-area-inset-left, 0px))",
+          paddingRight: "var(--android-safe-right, env(safe-area-inset-right, 0px))",
         }}
       >
         <div className="max-w-5xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
@@ -1136,7 +1177,12 @@ export function ReaderScreen() {
 
       {/* Remote Progress Sync Notification Banner */}
       {remoteUpdateBanner && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 px-4 w-full max-w-md">
+        <div
+          className="fixed left-1/2 -translate-x-1/2 z-30 px-4 w-full max-w-md"
+          style={{
+            top: "calc(4rem + var(--android-safe-top, env(safe-area-inset-top, 0px)))",
+          }}
+        >
           <div
             className="rounded-xl border px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-3 text-xs"
             style={{
@@ -1320,8 +1366,9 @@ export function ReaderScreen() {
                   e.stopPropagation();
                   turnPage(-1);
                 }}
-                className="fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-9 h-14 rounded-2xl border flex items-center justify-center backdrop-blur-sm disabled:opacity-20 hover:bg-current/10"
+                className="fixed top-1/2 -translate-y-1/2 z-20 w-9 h-14 rounded-2xl border flex items-center justify-center backdrop-blur-sm disabled:opacity-20 hover:bg-current/10"
                 style={{
+                  left: "calc(0.5rem + var(--android-safe-left, env(safe-area-inset-left, 0px)))",
                   backgroundColor: themeStyle.hudBg,
                   borderColor: themeStyle.border,
                   color: themeStyle.mutedText,
@@ -1339,8 +1386,9 @@ export function ReaderScreen() {
                   e.stopPropagation();
                   turnPage(1);
                 }}
-                className="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-14 rounded-2xl border flex items-center justify-center backdrop-blur-sm disabled:opacity-20 hover:bg-current/10"
+                className="fixed top-1/2 -translate-y-1/2 z-20 w-9 h-14 rounded-2xl border flex items-center justify-center backdrop-blur-sm disabled:opacity-20 hover:bg-current/10"
                 style={{
+                  right: "calc(0.5rem + var(--android-safe-right, env(safe-area-inset-right, 0px)))",
                   backgroundColor: themeStyle.hudBg,
                   borderColor: themeStyle.border,
                   color: themeStyle.mutedText,
@@ -1358,8 +1406,8 @@ export function ReaderScreen() {
           onClick={handleCanvasClick}
           className="min-h-screen cursor-pointer"
           style={{
-            paddingTop: `${Math.max(72, readerSettings.marginY + 48)}px`,
-            paddingBottom: `${Math.max(100, readerSettings.marginY + 72)}px`,
+            paddingTop: `calc(${Math.max(72, readerSettings.marginY + 48)}px + var(--android-safe-top, env(safe-area-inset-top, 0px)))`,
+            paddingBottom: `calc(${Math.max(100, readerSettings.marginY + 72)}px + var(--android-safe-bottom, env(safe-area-inset-bottom, 0px)))`,
             paddingLeft: `${readerSettings.marginX}px`,
             paddingRight: `${readerSettings.marginX}px`,
           }}
@@ -1443,6 +1491,9 @@ export function ReaderScreen() {
         style={{
           backgroundColor: themeStyle.hudBg,
           borderColor: themeStyle.border,
+          paddingBottom: "var(--android-safe-bottom, env(safe-area-inset-bottom, 0px))",
+          paddingLeft: "var(--android-safe-left, env(safe-area-inset-left, 0px))",
+          paddingRight: "var(--android-safe-right, env(safe-area-inset-right, 0px))",
         }}
       >
         <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2.5 flex items-center gap-3">
@@ -1505,6 +1556,9 @@ export function ReaderScreen() {
               backgroundColor: themeStyle.panelBg,
               borderColor: themeStyle.border,
               color: themeStyle.text,
+              paddingTop: "var(--android-safe-top, env(safe-area-inset-top, 0px))",
+              paddingBottom: "var(--android-safe-bottom, env(safe-area-inset-bottom, 0px))",
+              paddingLeft: "var(--android-safe-left, env(safe-area-inset-left, 0px))",
             }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -1577,7 +1631,7 @@ export function ReaderScreen() {
           onClick={() => setSettingsOpen(false)}
         >
           <aside
-            className="w-full sm:max-w-sm max-h-[85vh] sm:max-h-full sm:h-full rounded-t-3xl sm:rounded-none border-t sm:border-t-0 sm:border-l flex flex-col shadow-2xl overflow-hidden"
+            className="reader-settings-drawer w-full sm:max-w-sm sm:h-full rounded-t-3xl sm:rounded-none border-t sm:border-t-0 sm:border-l flex flex-col shadow-2xl overflow-hidden"
             style={{
               backgroundColor: themeStyle.panelBg,
               borderColor: themeStyle.border,

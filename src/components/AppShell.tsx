@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../context/AppContext";
+import { registerBackButtonHandler } from "../lib/back-button";
+import { setNativeSystemBarsMode } from "../lib/system-bars";
 import type { ReaderTheme } from "../types/library";
 import { AuthModal } from "./AuthModal";
 
@@ -30,6 +32,19 @@ export function AppShell({ activeTab, children }: AppShellProps) {
   } = useApp();
 
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Show Android top status bar & bottom navigation bar on Library and Downloader
+  useEffect(() => {
+    void setNativeSystemBarsMode({ visible: true, overlay: false });
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    return registerBackButtonHandler(() => {
+      setMenuOpen(false);
+      return true;
+    });
+  }, [menuOpen]);
 
   const theme = readerSettings.theme;
   const isSuperDark = theme === "super-dark";

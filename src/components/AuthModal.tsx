@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatFirebaseAuthError, useApp } from "../context/AppContext";
+import { registerBackButtonHandler } from "../lib/back-button";
 
 type AuthMode = "signin" | "signup" | "reset";
 
@@ -25,6 +26,14 @@ export function AuthModal() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!authModalOpen) return;
+    return registerBackButtonHandler(() => {
+      closeAuthModal();
+      return true;
+    });
+  }, [authModalOpen, closeAuthModal]);
 
   if (!authModalOpen) return null;
 
